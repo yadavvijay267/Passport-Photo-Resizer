@@ -1,5 +1,9 @@
 # Passport/Form Photo Resizer
 
+[![Passport/Form Photo Resizer demo](https://passport-photo-resizer.vijayyadav.workers.dev/demo.gif)](https://passport-photo-resizer.vijayyadav.workers.dev/)
+
+**Live demo:** https://passport-photo-resizer.vijayyadav.workers.dev/
+
 A free, private tool to make passport-size photos and form-ready images right in your browser. Your photo is processed locally on your device — it is never uploaded to any server.
 
 ## Features

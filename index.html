@@ -1,0 +1,852 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="data:," />
+<title>Passport/Form Photo Resizer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@600;700;800&family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    color-scheme: light dark;
+    --bg:#e9eef3; --card:#ffffff; --card2:#f3f6f9; --ink:#14202e; --muted:#5b6b7c;
+    --line:#d7e0e9; --brand:#1756c2; --brand-ink:#ffffff; --brand-soft:#e3ecfd;
+    --teal:#0b7a6e; --teal-soft:#e0f3f0; --amber:#9a6206; --amber-soft:#fdf0d5;
+    --red:#b3261e; --red-soft:#fdecea; --shadow:0 10px 30px rgba(20,42,70,.10);
+    --radius:18px;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#0d141d; --card:#16212e; --card2:#1b2939; --ink:#e8eff7; --muted:#9db0c3;
+      --line:#2a3a4c; --brand:#5b93f5; --brand-ink:#0a1526; --brand-soft:#1d3257;
+      --teal:#3ec9b6; --teal-soft:#123a36; --amber:#f2c14e; --amber-soft:#3d3010;
+      --red:#ff9d94; --red-soft:#42201d; --shadow:0 10px 30px rgba(0,0,0,.35);
+    }
+  }
+  *{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%}
+  body{
+    margin:0; background:var(--bg); color:var(--ink);
+    font-family:"Public Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+    font-size:16px; line-height:1.5;
+    padding-bottom:max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px));
+  }
+  h1,h2,h3{font-family:"Sora","Public Sans",sans-serif; margin:0; line-height:1.2}
+  button{font:inherit; cursor:pointer}
+  button:focus-visible, input:focus-visible, label.upload:focus-visible{outline:3px solid var(--brand); outline-offset:2px}
+  .wrap{max-width:1120px; margin:0 auto; padding:18px 16px 48px}
+
+  .intro{margin:6px 2px 16px}
+  .intro h1{font-size:clamp(24px,4.5vw,34px); font-weight:800; letter-spacing:-.01em}
+  .intro p{margin:8px 0 0; color:var(--muted); max-width:640px}
+  .privacy{
+    display:flex; gap:10px; align-items:flex-start; margin-top:14px;
+    background:var(--teal-soft); color:var(--ink); border:1px solid var(--line);
+    border-radius:14px; padding:12px 14px; max-width:640px; font-size:15px;
+  }
+  .privacy svg{flex:0 0 auto; margin-top:2px; color:var(--teal)}
+  .privacy b{color:var(--teal)}
+
+  .layout{display:grid; grid-template-columns:1fr; gap:16px; align-items:start}
+  @media (min-width:900px){
+    .layout{grid-template-columns:minmax(360px,5fr) 6fr}
+    .col-left{position:sticky; top:16px}
+  }
+  .card{background:var(--card); border:1px solid var(--line); border-radius:var(--radius); box-shadow:var(--shadow); padding:18px}
+  .step-head{display:flex; align-items:center; gap:10px; margin-bottom:14px}
+  .step-num{
+    flex:0 0 auto; width:28px; height:28px; border-radius:50%;
+    background:var(--brand); color:var(--brand-ink); font-weight:700; font-size:15px;
+    display:grid; place-items:center;
+  }
+  .step-head h2{font-size:18px; font-weight:700}
+  .step-head .hint{margin-left:auto; color:var(--muted); font-size:13px; text-align:right}
+
+  /* mode switch */
+  .mode{display:grid; grid-template-columns:1fr 1fr; gap:6px; background:var(--card2); border:1px solid var(--line); border-radius:14px; padding:6px; margin-bottom:14px}
+  .mode button{
+    min-height:48px; border:0; border-radius:10px; background:transparent; color:var(--muted);
+    font-weight:700; font-size:16px; display:flex; align-items:center; justify-content:center; gap:8px;
+  }
+  .mode button[aria-pressed="true"]{background:var(--card); color:var(--ink); box-shadow:0 2px 8px rgba(20,42,70,.14)}
+
+  /* upload / crop stage */
+  .stage{
+    position:relative; border-radius:14px; overflow:hidden; background:var(--card2);
+    border:1.5px dashed var(--line); margin:0 auto; width:100%;
+  }
+  .stage.has-img{border-style:solid; background:#fff}
+  .stage canvas{display:block; width:100%; height:100%}
+  .stage .draglayer{position:absolute; inset:0; touch-action:none; cursor:grab}
+  .stage .draglayer:active{cursor:grabbing}
+  .guides{position:absolute; inset:0; pointer-events:none}
+  .guides .oval{
+    position:absolute; left:50%; top:7%; width:58%; height:62%; transform:translateX(-50%);
+    border:2px dashed rgba(23,86,194,.75); border-radius:50%;
+  }
+  .guides .eyeline{position:absolute; left:8%; right:8%; top:34%; border-top:1.5px dashed rgba(23,86,194,.55)}
+  .guides .baseline{position:absolute; left:8%; right:8%; top:72%; border-top:1.5px dashed rgba(23,86,194,.55)}
+  .guides .glabel{
+    position:absolute; left:50%; transform:translateX(-50%); top:2.5%;
+    background:rgba(20,32,46,.72); color:#fff; font-size:12px; font-weight:600;
+    padding:2px 10px; border-radius:999px; white-space:nowrap;
+  }
+  .empty{
+    display:flex; flex-direction:column; align-items:center; text-align:center;
+    padding:30px 20px 26px; gap:6px;
+  }
+  .empty svg{color:var(--muted); opacity:.75}
+  .empty .big{font-family:"Sora",sans-serif; font-weight:700; font-size:18px; margin-top:6px}
+  .empty p{margin:0; color:var(--muted); font-size:14px; max-width:340px}
+  .btn{
+    display:inline-flex; align-items:center; justify-content:center; gap:8px;
+    min-height:48px; padding:10px 20px; border-radius:12px; border:1px solid transparent;
+    font-weight:700; font-size:16px; text-decoration:none;
+  }
+  .btn-primary{background:var(--brand); color:var(--brand-ink)}
+  .btn-primary:active{filter:brightness(.92)}
+  .btn-ghost{background:var(--card2); color:var(--ink); border-color:var(--line)}
+  .btn[disabled]{opacity:.45; pointer-events:none}
+  .empty .btn{margin-top:14px}
+  .demo-link{
+    margin-top:10px; background:none; border:0; color:var(--brand); font-weight:600;
+    min-height:40px; padding:6px 12px; text-decoration:underline; text-underline-offset:3px;
+  }
+  .stage.dragover{border-color:var(--brand); background:var(--brand-soft)}
+  .err{
+    display:none; margin-top:12px; background:var(--red-soft); color:var(--red);
+    border-radius:12px; padding:10px 14px; font-size:14.5px; font-weight:600;
+  }
+  .err.show{display:block}
+  .filemeta{margin-top:10px; color:var(--muted); font-size:13.5px; text-align:center; overflow-wrap:anywhere}
+
+  /* crop controls */
+  .crop-controls{margin-top:16px; display:none}
+  .crop-controls.show{display:block}
+  .zoomrow{display:flex; align-items:center; gap:12px}
+  .zoomrow label{font-weight:600; font-size:14.5px; white-space:nowrap}
+  .zoomrow input[type=range]{flex:1; min-height:40px; accent-color:var(--brand)}
+  .toolrow{display:flex; flex-wrap:wrap; gap:8px; margin-top:6px}
+  .toolrow .btn{min-height:44px; padding:8px 14px; font-size:14.5px; flex:1 1 auto}
+  .drag-hint{color:var(--muted); font-size:13.5px; text-align:center; margin:10px 0 0}
+
+  /* presets + inputs */
+  .presets{display:flex; flex-wrap:wrap; gap:8px; margin-bottom:6px}
+  .chip{
+    min-height:44px; padding:8px 14px; border-radius:999px; border:1.5px solid var(--line);
+    background:var(--card2); color:var(--ink); font-weight:600; font-size:14.5px; text-align:left;
+  }
+  .chip small{display:block; font-weight:500; color:var(--muted); font-size:12.5px}
+  .chip[aria-pressed="true"]{border-color:var(--brand); background:var(--brand-soft); color:var(--ink)}
+  .chip[aria-pressed="true"] small{color:var(--muted)}
+  .preset-note{color:var(--muted); font-size:13.5px; margin:6px 0 16px}
+  .fields{display:grid; grid-template-columns:1fr 1fr; gap:12px}
+  .field label{display:block; font-weight:600; font-size:14.5px; margin-bottom:6px}
+  .field label small{color:var(--muted); font-weight:500}
+  .field input{
+    width:100%; min-height:50px; padding:10px 12px; font:inherit; font-size:17px; font-weight:600;
+    color:var(--ink); background:var(--card2); border:1.5px solid var(--line); border-radius:12px;
+  }
+  .field input:focus{border-color:var(--brand); outline:none; box-shadow:0 0 0 3px var(--brand-soft)}
+  .bg-note{
+    margin-top:16px; background:var(--amber-soft); border-radius:12px; padding:11px 14px;
+    font-size:14.5px; color:var(--ink);
+  }
+  .bg-note b{color:var(--amber)}
+
+  /* outputs */
+  .outputs{display:grid; gap:12px}
+  .out{
+    display:grid; grid-template-columns:84px 1fr; gap:14px; align-items:center;
+    background:var(--card2); border:1px solid var(--line); border-radius:14px; padding:14px;
+  }
+  .out .thumb{
+    width:84px; height:104px; border-radius:8px; background:var(--card);
+    border:1px solid var(--line); display:grid; place-items:center; overflow:hidden; color:var(--muted);
+  }
+  .out .thumb img{width:100%; height:100%; object-fit:contain; background:#fff}
+  .out.wide .thumb{height:64px}
+  .out h3{font-size:16.5px; font-weight:700}
+  .out .spec{color:var(--muted); font-size:14px; margin:3px 0 0}
+  .out .spec b{color:var(--ink)}
+  .badge{
+    display:inline-block; margin-top:8px; font-size:13px; font-weight:700;
+    padding:3px 10px; border-radius:999px; background:var(--teal-soft); color:var(--teal);
+  }
+  .badge.warn{background:var(--amber-soft); color:var(--amber)}
+  .badge.idle{background:var(--card); color:var(--muted); border:1px solid var(--line)}
+  .out .btn{grid-column:1 / -1; width:100%}
+  @media (min-width:640px){
+    .out{grid-template-columns:84px 1fr auto}
+    .out .btn{grid-column:auto; width:auto; min-width:170px}
+  }
+  .out-note{color:var(--muted); font-size:13.5px; margin:12px 2px 0}
+
+  .tips{margin-top:16px}
+  .tips h2{font-size:17px; margin-bottom:10px}
+  .tips ul{margin:0; padding-left:20px; color:var(--muted); font-size:14.5px; display:grid; gap:6px}
+  .tips li b{color:var(--ink)}
+  .stack{display:grid; gap:16px}
+  .sr-only{position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap}
+  @media (prefers-reduced-motion: reduce){ *{transition:none !important} }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="intro">
+    <h1>Passport / form photo, sahi size me</h1>
+    <p>Photo ya signature chuno, frame me set karo, aur form ke exact pixel + KB size me JPG download karo. Print ke liye 4×6 sheet bhi ban jayegi.</p>
+    <div class="privacy">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+      <span><b>Photo kahin upload nahi hoti.</b> Saara kaam aapke phone/browser ke andar hi hota hai — server par kuch nahi jata.</span>
+    </div>
+  </header>
+
+  <div class="layout">
+    <!-- LEFT: choose + crop -->
+    <div class="col-left stack">
+      <section class="card" aria-labelledby="step1">
+        <div class="step-head">
+          <span class="step-num">1</span>
+          <h2 id="step1">Photo chuno aur set karo</h2>
+        </div>
+
+        <div class="mode" role="group" aria-label="Photo ya signature">
+          <button type="button" id="modePhoto" aria-pressed="true">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5"/></svg>
+            Photo
+          </button>
+          <button type="button" id="modeSign" aria-pressed="false">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17c3-6 5-9 6-9s1 6 2 6 2-4 3-4 1 3 3 3h4"/><path d="M3 21h18"/></svg>
+            Signature
+          </button>
+        </div>
+
+        <div class="stage" id="stage">
+          <div class="empty" id="emptyState">
+            <svg width="64" height="80" viewBox="0 0 64 80" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <rect x="2" y="2" width="60" height="76" rx="6" stroke-dasharray="5 4"/>
+              <circle cx="32" cy="30" r="11"/>
+              <path d="M12 72c2-11 10-16 20-16s18 5 20 16"/>
+            </svg>
+            <div class="big" id="emptyTitle">Apni photo chuno</div>
+            <p id="emptyText">Seedhi, saaf photo best rahegi — safed ya halke background wali. JPG ya PNG.</p>
+            <label class="btn btn-primary" for="fileInput" tabindex="0" id="uploadLabel">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4m0 0 4 4m-4-4L8 8"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
+              <span id="uploadBtnText">Photo chuno</span>
+            </label>
+            <button type="button" class="demo-link" id="demoBtn">Photo nahi hai? Demo se try karo</button>
+          </div>
+          <canvas id="preview" class="sr-only" aria-label="Crop preview"></canvas>
+          <div class="guides" id="guides" hidden>
+            <div class="oval" id="guideOval"></div>
+            <div class="eyeline" id="guideEye"></div>
+            <div class="baseline" id="guideBase" hidden></div>
+            <div class="glabel" id="guideLabel">Chehra is ghare me rakho</div>
+          </div>
+          <div class="draglayer" id="dragLayer" hidden aria-label="Photo ko ghaseet kar position set karo"></div>
+        </div>
+        <input type="file" id="fileInput" accept="image/*" class="sr-only" aria-label="Photo file chuno">
+        <div class="err" id="errBox" role="alert"></div>
+        <p class="filemeta" id="fileMeta"></p>
+
+        <div class="crop-controls" id="cropControls">
+          <div class="zoomrow">
+            <label for="zoom">Zoom</label>
+            <input type="range" id="zoom" min="50" max="300" value="100" aria-label="Zoom">
+            <span id="zoomVal" style="font-weight:700; min-width:48px; text-align:right">100%</span>
+          </div>
+          <div class="toolrow">
+            <button type="button" class="btn btn-ghost" id="rotateBtn">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 3v4h-4"/></svg>
+              Ghumao
+            </button>
+            <button type="button" class="btn btn-ghost" id="centerBtn">Beech me karo</button>
+            <button type="button" class="btn btn-ghost" id="guidesBtn" aria-pressed="true">Guide band karo</button>
+            <label class="btn btn-ghost" for="fileInput" tabindex="0" style="flex:1 1 auto">Dusri photo</label>
+          </div>
+          <p class="drag-hint">Photo ko ungli/mouse se ghaseeto, do ungliyon se pinch karke zoom karo.</p>
+        </div>
+      </section>
+    </div>
+
+    <!-- RIGHT: size + downloads -->
+    <div class="stack">
+      <section class="card" aria-labelledby="step2">
+        <div class="step-head">
+          <span class="step-num">2</span>
+          <h2 id="step2">Form ka size chuno</h2>
+          <span class="hint">badal bhi sakte ho</span>
+        </div>
+        <div class="presets" id="presets" role="group" aria-label="Ready-made size"></div>
+        <p class="preset-note">Ye aam size hain. <b>Apne form ke notice me jo size/KB likha hai, wahi final hai</b> — wo neeche haath se bhar sakte ho.</p>
+        <div class="fields">
+          <div class="field">
+            <label for="inW">Width <small>(pixel)</small></label>
+            <input type="number" id="inW" inputmode="numeric" min="20" max="4000" value="413">
+          </div>
+          <div class="field">
+            <label for="inH">Height <small>(pixel)</small></label>
+            <input type="number" id="inH" inputmode="numeric" min="20" max="4000" value="531">
+          </div>
+          <div class="field">
+            <label for="inMin">Kam se kam <small>(KB)</small></label>
+            <input type="number" id="inMin" inputmode="numeric" min="0" max="5000" value="20">
+          </div>
+          <div class="field">
+            <label for="inMax">Zyada se zyada <small>(KB)</small></label>
+            <input type="number" id="inMax" inputmode="numeric" min="1" max="5000" value="50">
+          </div>
+        </div>
+        <div class="bg-note"><b>Background jaisa hai, waisa hi rahega</b> — ye tool background nahi badalta. Form ke liye safed/halke background wali photo hi use karo.</div>
+      </section>
+
+      <section class="card" aria-labelledby="step3">
+        <div class="step-head">
+          <span class="step-num">3</span>
+          <h2 id="step3">Download karo</h2>
+          <span class="hint">size pehle dikh raha hai</span>
+        </div>
+        <div class="outputs" aria-live="polite">
+          <div class="out" id="outSingle">
+            <div class="thumb" id="thumbSingle"><span style="font-size:12px; padding:6px; text-align:center">Photo chuno</span></div>
+            <div>
+              <h3>Passport photo (single)</h3>
+              <p class="spec" id="specSingle">3.5 × 4.5 cm &nbsp;•&nbsp; <b>413 × 531 px</b></p>
+              <span class="badge idle" id="badgeSingle">Photo chunne par banegi</span>
+            </div>
+            <button type="button" class="btn btn-ghost" id="dlSingle" disabled>Download JPG</button>
+          </div>
+
+          <div class="out wide" id="outSheet">
+            <div class="thumb" id="thumbSheet"><span style="font-size:12px; padding:6px; text-align:center">Photo chuno</span></div>
+            <div>
+              <h3>Print sheet — 8 photo</h3>
+              <p class="spec" id="specSheet">4 × 6 inch sheet &nbsp;•&nbsp; <b>1800 × 1200 px</b></p>
+              <span class="badge idle" id="badgeSheet">Photo chunne par banegi</span>
+            </div>
+            <button type="button" class="btn btn-ghost" id="dlSheet" disabled>Download sheet</button>
+          </div>
+
+          <div class="out" id="outForm">
+            <div class="thumb" id="thumbForm"><span style="font-size:12px; padding:6px; text-align:center">Photo chuno</span></div>
+            <div>
+              <h3 id="formTitle">Form ke liye JPG</h3>
+              <p class="spec" id="specForm"><b>413 × 531 px</b> &nbsp;•&nbsp; limit 20–50 KB</p>
+              <span class="badge idle" id="badgeForm">Photo chunne par banegi</span>
+            </div>
+            <button type="button" class="btn btn-primary" id="dlForm" disabled>Download form JPG</button>
+          </div>
+        </div>
+        <p class="out-note" id="sheetNote">Print sheet photo studio par le jao aur bolo: <b>“4×6 print, bina crop kiye”</b> — 8 passport photo ek sheet me aa jayengi, kaatne ke nishan bhi bane hain.</p>
+      </section>
+
+      <section class="card tips" aria-labelledby="tipsH">
+        <h2 id="tipsH">Dhyaan rakhne wali baatein</h2>
+        <ul>
+          <li><b>Photo:</b> chehra saaf dikhe, dono kaan aur kandhe frame me aayein, topi/chashme ke niyam form ke notice me dekho.</li>
+          <li><b>Signature:</b> safed kagaz par kaale ya neele pen se bade aksharon me karo, phir seedhi photo lo — parchhai na pade.</li>
+          <li><b>KB limit:</b> agar form sirf “50 KB se kam” bolta hai to “kam se kam” me 0 bhar do.</li>
+          <li><b>Upload se pehle</b> download ki gayi file ek baar khol kar dekh lo ki chehra kata to nahi.</li>
+        </ul>
+      </section>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+  var $ = function(id){ return document.getElementById(id); };
+
+  var PRESETS = {
+    photo: [
+      {name:"Passport 35×45 mm", sub:"413×531 px • 20–50 KB", w:413, h:531, min:20, max:50},
+      {name:"Bank form photo",   sub:"200×230 px • 20–50 KB", w:200, h:230, min:20, max:50},
+      {name:"Square photo",      sub:"600×600 px • 50–200 KB", w:600, h:600, min:50, max:200},
+      {name:"Chhoti photo",      sub:"200×200 px • 10–30 KB", w:200, h:200, min:10, max:30}
+    ],
+    sign: [
+      {name:"Signature (bank form)", sub:"140×60 px • 10–20 KB",  w:140, h:60,  min:10, max:20},
+      {name:"Signature medium",      sub:"300×150 px • 10–30 KB", w:300, h:150, min:10, max:30},
+      {name:"Signature bada",        sub:"400×200 px • 20–50 KB", w:400, h:200, min:20, max:50}
+    ]
+  };
+
+  var mode = "photo";
+  var img = null, imgURL = null;
+  var aspect = 413/531, frameW = 720, frameH = 720/aspect;
+  var zoom = 1, rotation = 0, offX = 0, offY = 0;
+  var guidesOn = true;
+  var outputs = { single:null, sheet:null, form:null };
+  var thumbURLs = [];
+  var genToken = 0, genTimer = null;
+
+  var stage=$("stage"), preview=$("preview"), emptyState=$("emptyState"),
+      dragLayer=$("dragLayer"), guides=$("guides"), errBox=$("errBox");
+
+  function computeFrame(){
+    var maxW=720, maxH=760;
+    if (aspect >= maxW/maxH){ frameW=maxW; frameH=maxW/aspect; }
+    else { frameH=maxH; frameW=maxH*aspect; }
+    frameW=Math.round(frameW); frameH=Math.round(frameH);
+    preview.width=frameW; preview.height=frameH;
+    stage.style.aspectRatio = frameW+" / "+frameH;
+    stage.style.maxWidth = (mode==="sign" ? "640px" : "460px");
+  }
+
+  function effDims(){
+    var swap = (rotation===90||rotation===270);
+    return swap ? {w:img.naturalHeight, h:img.naturalWidth}
+                : {w:img.naturalWidth,  h:img.naturalHeight};
+  }
+  function baseScale(fw,fh){
+    var e=effDims();
+    return Math.max(fw/e.w, fh/e.h);
+  }
+  function clampOffset(){
+    if(!img) return;
+    var e=effDims(), s=baseScale(frameW,frameH)*zoom;
+    var mx=Math.abs(e.w*s-frameW)/2, my=Math.abs(e.h*s-frameH)/2;
+    offX=Math.max(-mx,Math.min(mx,offX));
+    offY=Math.max(-my,Math.min(my,offY));
+  }
+
+  function drawInto(ctx,W,H){
+    ctx.fillStyle="#ffffff"; ctx.fillRect(0,0,W,H);
+    if(!img) return;
+    var sFrame=baseScale(frameW,frameH);
+    var s=baseScale(W,H)*zoom;
+    var ratio=s/(sFrame*zoom); // frame px -> target px for offset
+    ctx.save();
+    ctx.translate(W/2+offX*ratio, H/2+offY*ratio);
+    ctx.rotate(rotation*Math.PI/180);
+    ctx.scale(s,s);
+    ctx.imageSmoothingEnabled=true; ctx.imageSmoothingQuality="high";
+    ctx.drawImage(img,-img.naturalWidth/2,-img.naturalHeight/2);
+    ctx.restore();
+  }
+
+  function renderPreview(){
+    if(!img) return;
+    clampOffset();
+    drawInto(preview.getContext("2d"), frameW, frameH);
+  }
+
+  /* ---------- JPEG encode with KB target ---------- */
+  function canvasBlob(canvas,q){
+    return new Promise(function(res){ canvas.toBlob(res,"image/jpeg",q); });
+  }
+  function padJpeg(blob,targetBytes){
+    return blob.arrayBuffer().then(function(buf){
+      var src=new Uint8Array(buf);
+      if(src.length>=targetBytes || src[0]!==0xFF || src[1]!==0xD8) return blob;
+      var need=targetBytes-src.length;
+      var parts=[src.subarray(0,2)];
+      while(need>0){
+        var seg=Math.min(need,65535);
+        if(need-seg>0 && need-seg<4) seg-=(4-(need-seg));
+        if(seg<4) seg=4;
+        var payload=seg-4;
+        var segBytes=new Uint8Array(seg);
+        segBytes[0]=0xFF; segBytes[1]=0xFE;
+        segBytes[2]=((payload+2)>>8)&0xFF; segBytes[3]=(payload+2)&0xFF;
+        for(var i=4;i<seg;i++) segBytes[i]=0x20;
+        parts.push(segBytes);
+        need-=seg;
+      }
+      parts.push(src.subarray(2));
+      return new Blob(parts,{type:"image/jpeg"});
+    });
+  }
+  // returns {blob, tooBig, padded}
+  function encodeKB(canvas,minKB,maxKB){
+    var minB=Math.max(0,Math.round(minKB*1024));
+    var maxB=maxKB>0?Math.round(maxKB*1024):0;
+    function finish(blob,tooBig){
+      if(minB>0 && blob.size<minB && (!maxB || minB<=maxB)){
+        var target=Math.min(minB+256, maxB?maxB:minB+256);
+        return padJpeg(blob,target).then(function(p){
+          return {blob:p, tooBig:!!tooBig, padded:p.size>blob.size};
+        });
+      }
+      return Promise.resolve({blob:blob, tooBig:!!tooBig, padded:false});
+    }
+    if(!maxB){
+      return canvasBlob(canvas,0.92).then(function(b){ return finish(b,false); });
+    }
+    return canvasBlob(canvas,0.96).then(function(b){
+      if(b.size<=maxB) return finish(b,false);
+      var lo=0.03, hi=0.96, best=null, i=0;
+      function step(){
+        if(i>=10){
+          if(best) return finish(best,false);
+          return canvasBlob(canvas,0.03).then(function(small){
+            return finish(small, small.size>maxB);
+          });
+        }
+        i++;
+        var mid=(lo+hi)/2;
+        return canvasBlob(canvas,mid).then(function(bb){
+          if(bb.size<=maxB){ best=bb; lo=mid; } else { hi=mid; }
+          return step();
+        });
+      }
+      return step();
+    });
+  }
+
+  function fmtKB(bytes){
+    var kb=bytes/1024;
+    return (kb>=100?Math.round(kb):kb.toFixed(1))+" KB";
+  }
+  function makeCanvas(w,h){
+    var c=document.createElement("canvas"); c.width=w; c.height=h; return c;
+  }
+
+  function setThumb(el,blob,alt){
+    var url=URL.createObjectURL(blob); thumbURLs.push(url);
+    el.innerHTML="";
+    var im=document.createElement("img"); im.src=url; im.alt=alt;
+    el.appendChild(im);
+  }
+  function setBadge(el,text,kind){
+    el.textContent=text;
+    el.className="badge"+(kind?" "+kind:"");
+  }
+
+  function readInputs(){
+    var w=parseInt($("inW").value,10), h=parseInt($("inH").value,10);
+    var mn=parseInt($("inMin").value,10), mx=parseInt($("inMax").value,10);
+    if(!(w>=20)) w=20; if(w>4000) w=4000;
+    if(!(h>=20)) h=20; if(h>4000) h=4000;
+    if(!(mn>=0)) mn=0;
+    if(!(mx>=1)) mx=0;
+    return {w:w,h:h,min:mn,max:mx};
+  }
+
+  function scheduleGenerate(){
+    if(!img) return;
+    clearTimeout(genTimer);
+    genTimer=setTimeout(generate,220);
+  }
+
+  function generate(){
+    if(!img) return;
+    var token=++genToken;
+    var inp=readInputs();
+    thumbURLs.forEach(function(u){ URL.revokeObjectURL(u); });
+    thumbURLs=[];
+
+    // form JPG
+    var formCanvas=makeCanvas(inp.w,inp.h);
+    drawInto(formCanvas.getContext("2d"),inp.w,inp.h);
+    var rangeText = inp.max>0 ? ("limit "+inp.min+"–"+inp.max+" KB") : ("kam se kam "+inp.min+" KB");
+    $("specForm").innerHTML="<b>"+inp.w+" × "+inp.h+" px</b> &nbsp;•&nbsp; "+rangeText;
+    encodeKB(formCanvas,inp.min,inp.max).then(function(r){
+      if(token!==genToken) return;
+      outputs.form=r.blob;
+      setThumb($("thumbForm"),r.blob,"Form JPG preview");
+      $("specForm").innerHTML="<b>"+inp.w+" × "+inp.h+" px</b> &nbsp;•&nbsp; <b>"+fmtKB(r.blob.size)+"</b> &nbsp;•&nbsp; "+rangeText;
+      if(inp.max>0 && inp.min>inp.max){
+        setBadge($("badgeForm"),"⚠ Kam-se-kam KB, zyada-se-zyada se bada hai — number theek karo","warn");
+      } else if(r.tooBig){
+        setBadge($("badgeForm"),"⚠ "+inp.max+" KB se neeche nahi ho paya (sabse chhota "+fmtKB(r.blob.size)+"). Width/height kam karke try karo.","warn");
+      } else if(r.padded){
+        setBadge($("badgeForm"),"✓ Limit ke andar — size poora karne ke liye JPG me khaali jagah jodi hai, quality wahi hai");
+      } else {
+        setBadge($("badgeForm"),"✓ Limit ke andar hai");
+      }
+      $("dlForm").disabled=false;
+    });
+
+    if(mode==="photo"){
+      // single passport 413x531
+      var single=makeCanvas(413,531);
+      drawInto(single.getContext("2d"),413,531);
+      canvasBlob(single,0.95).then(function(b){
+        if(token!==genToken) return;
+        outputs.single=b;
+        setThumb($("thumbSingle"),b,"Passport photo preview");
+        $("specSingle").innerHTML="3.5 × 4.5 cm &nbsp;•&nbsp; <b>413 × 531 px</b> &nbsp;•&nbsp; <b>"+fmtKB(b.size)+"</b>";
+        setBadge($("badgeSingle"),"✓ Taiyaar hai");
+        $("dlSingle").disabled=false;
+      });
+      // print sheet 1800x1200, 8 copies
+      var sheet=makeCanvas(1800,1200);
+      var sctx=sheet.getContext("2d");
+      sctx.fillStyle="#ffffff"; sctx.fillRect(0,0,1800,1200);
+      var pw=413, ph=531, cols=4, rows=2;
+      var gapX=(1800-cols*pw)/(cols+1), gapY=(1200-rows*ph)/(rows+1);
+      for(var r2=0;r2<rows;r2++) for(var c2=0;c2<cols;c2++){
+        var x=gapX+c2*(pw+gapX), y=gapY+r2*(ph+gapY);
+        sctx.save(); sctx.translate(x,y);
+        var one=makeCanvas(pw,ph); drawInto(one.getContext("2d"),pw,ph);
+        sctx.drawImage(one,0,0);
+        sctx.strokeStyle="#c9d4e0"; sctx.lineWidth=2;
+        sctx.strokeRect(1,1,pw-2,ph-2);
+        sctx.restore();
+      }
+      canvasBlob(sheet,0.95).then(function(b){
+        if(token!==genToken) return;
+        outputs.sheet=b;
+        setThumb($("thumbSheet"),b,"Print sheet preview");
+        $("specSheet").innerHTML="4 × 6 inch sheet &nbsp;•&nbsp; <b>1800 × 1200 px</b> &nbsp;•&nbsp; <b>"+fmtKB(b.size)+"</b>";
+        setBadge($("badgeSheet"),"✓ Taiyaar hai — 8 photo");
+        $("dlSheet").disabled=false;
+      });
+    }
+  }
+
+  function download(blob,name){
+    if(!blob) return;
+    var url=URL.createObjectURL(blob);
+    var a=document.createElement("a");
+    a.href=url; a.download=name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function(){ URL.revokeObjectURL(url); },4000);
+  }
+  $("dlSingle").addEventListener("click",function(){ download(outputs.single,"passport-photo.jpg"); });
+  $("dlSheet").addEventListener("click",function(){ download(outputs.sheet,"print-sheet-4x6-8photo.jpg"); });
+  $("dlForm").addEventListener("click",function(){
+    download(outputs.form, mode==="sign" ? "signature-form.jpg" : "photo-form.jpg");
+  });
+
+  /* ---------- image loading ---------- */
+  function showError(msg){
+    errBox.textContent=msg; errBox.classList.add("show");
+  }
+  function clearError(){ errBox.classList.remove("show"); errBox.textContent=""; }
+
+  function loadImage(src,name){
+    var im=new Image();
+    im.onload=function(){
+      img=im;
+      zoom=1; rotation=0; offX=0; offY=0;
+      $("zoom").value=100; $("zoomVal").textContent="100%";
+      emptyState.style.display="none";
+      preview.classList.remove("sr-only");
+      dragLayer.hidden=false;
+      guides.hidden=!guidesOn;
+      stage.classList.add("has-img");
+      $("cropControls").classList.add("show");
+      $("fileMeta").textContent=(name?name+" • ":"")+im.naturalWidth+" × "+im.naturalHeight+" px wali photo load ho gayi";
+      clearError();
+      computeFrame(); renderPreview(); generate();
+    };
+    im.onerror=function(){
+      showError("Ye photo khul nahi payi. JPG ya PNG photo try karo — iPhone ki HEIC photo ho to pehle use JPG me badlo.");
+    };
+    im.src=src;
+  }
+
+  function handleFile(file){
+    if(!file) return;
+    if(file.type && file.type.indexOf("image/")!==0){
+      showError("Ye file photo nahi lagti. JPG ya PNG photo chuno.");
+      return;
+    }
+    if(imgURL) URL.revokeObjectURL(imgURL);
+    imgURL=URL.createObjectURL(file);
+    loadImage(imgURL,file.name);
+  }
+  $("fileInput").addEventListener("change",function(e){
+    handleFile(e.target.files && e.target.files[0]);
+    e.target.value="";
+  });
+  ["dragover","dragenter"].forEach(function(ev){
+    stage.addEventListener(ev,function(e){ e.preventDefault(); stage.classList.add("dragover"); });
+  });
+  ["dragleave","drop"].forEach(function(ev){
+    stage.addEventListener(ev,function(e){ e.preventDefault(); stage.classList.remove("dragover"); });
+  });
+  stage.addEventListener("drop",function(e){
+    var f=e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+    handleFile(f);
+  });
+  document.querySelectorAll("label[for=fileInput]").forEach(function(l){
+    l.addEventListener("keydown",function(e){
+      if(e.key==="Enter"||e.key===" "){ e.preventDefault(); $("fileInput").click(); }
+    });
+  });
+
+  /* demo image */
+  $("demoBtn").addEventListener("click",function(){
+    var c=makeCanvas(900, mode==="sign"?500:1200);
+    var x=c.getContext("2d");
+    if(mode==="sign"){
+      x.fillStyle="#fdfdf8"; x.fillRect(0,0,900,500);
+      x.strokeStyle="#1a2a6b"; x.lineWidth=7; x.lineCap="round"; x.lineJoin="round";
+      x.beginPath();
+      x.moveTo(150,320);
+      x.bezierCurveTo(220,150,300,140,320,260);
+      x.bezierCurveTo(335,350,420,180,500,200);
+      x.bezierCurveTo(580,220,560,330,660,300);
+      x.bezierCurveTo(720,282,760,250,800,262);
+      x.stroke();
+      x.beginPath(); x.moveTo(170,380); x.bezierCurveTo(360,345,600,345,790,368); x.stroke();
+    } else {
+      var g=x.createLinearGradient(0,0,0,1200);
+      g.addColorStop(0,"#dbe7f5"); g.addColorStop(1,"#b9cde6");
+      x.fillStyle=g; x.fillRect(0,0,900,1200);
+      x.fillStyle="#31517d";
+      x.beginPath(); x.ellipse(450,1180,330,300,0,Math.PI,0); x.fill(); // shoulders/shirt
+      x.fillStyle="#e8b48c";
+      x.fillRect(405,640,90,150); // neck
+      x.beginPath(); x.ellipse(450,470,175,215,0,0,Math.PI*2); x.fill(); // face
+      x.fillStyle="#2b2b2b";
+      x.beginPath(); x.ellipse(450,320,182,120,0,Math.PI,0); x.fill(); // hair
+      x.fillRect(268,300,26,170); x.fillRect(606,300,26,170);
+      x.fillStyle="#2b2b2b";
+      x.beginPath(); x.ellipse(385,470,17,11,0,0,Math.PI*2); x.fill();
+      x.beginPath(); x.ellipse(515,470,17,11,0,0,Math.PI*2); x.fill();
+      x.strokeStyle="#8a5a34"; x.lineWidth=7; x.lineCap="round";
+      x.beginPath(); x.arc(450,545,58,0.25*Math.PI,0.75*Math.PI); x.stroke();
+    }
+    c.toBlob(function(b){
+      if(imgURL) URL.revokeObjectURL(imgURL);
+      imgURL=URL.createObjectURL(b);
+      loadImage(imgURL,"Demo "+(mode==="sign"?"signature":"photo"));
+    },"image/jpeg",0.92);
+  });
+
+  /* ---------- crop interactions ---------- */
+  var pointers=new Map(), lastPinch=0;
+  dragLayer.addEventListener("pointerdown",function(e){
+    dragLayer.setPointerCapture(e.pointerId);
+    pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    if(pointers.size===2){
+      var pts=Array.from(pointers.values());
+      lastPinch=Math.hypot(pts[0].x-pts[1].x,pts[0].y-pts[1].y);
+    }
+  });
+  dragLayer.addEventListener("pointermove",function(e){
+    if(!pointers.has(e.pointerId)||!img) return;
+    var prev=pointers.get(e.pointerId);
+    pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    var rect=stage.getBoundingClientRect();
+    var scaleF=frameW/rect.width;
+    if(pointers.size===1){
+      offX+=(e.clientX-prev.x)*scaleF;
+      offY+=(e.clientY-prev.y)*scaleF;
+      renderPreview(); scheduleGenerate();
+    } else if(pointers.size===2){
+      var pts=Array.from(pointers.values());
+      var d=Math.hypot(pts[0].x-pts[1].x,pts[0].y-pts[1].y);
+      if(lastPinch>0){
+        setZoom(zoom*d/lastPinch);
+      }
+      lastPinch=d;
+    }
+  });
+  function endPointer(e){ pointers.delete(e.pointerId); lastPinch=0; }
+  dragLayer.addEventListener("pointerup",endPointer);
+  dragLayer.addEventListener("pointercancel",endPointer);
+  stage.addEventListener("wheel",function(e){
+    if(!img) return;
+    e.preventDefault();
+    setZoom(zoom*(e.deltaY<0?1.07:0.93));
+  },{passive:false});
+
+  function setZoom(z){
+    zoom=Math.max(0.5,Math.min(3,z));
+    $("zoom").value=Math.round(zoom*100);
+    $("zoomVal").textContent=Math.round(zoom*100)+"%";
+    renderPreview(); scheduleGenerate();
+  }
+  $("zoom").addEventListener("input",function(e){ setZoom(e.target.value/100); });
+  $("rotateBtn").addEventListener("click",function(){
+    rotation=(rotation+90)%360; offX=0; offY=0;
+    renderPreview(); scheduleGenerate();
+  });
+  $("centerBtn").addEventListener("click",function(){
+    offX=0; offY=0; setZoom(1);
+  });
+  $("guidesBtn").addEventListener("click",function(){
+    guidesOn=!guidesOn;
+    guides.hidden=!guidesOn||!img;
+    this.textContent=guidesOn?"Guide band karo":"Guide dikhao";
+    this.setAttribute("aria-pressed",String(guidesOn));
+  });
+
+  /* ---------- presets & inputs ---------- */
+  function renderPresets(){
+    var box=$("presets"); box.innerHTML="";
+    PRESETS[mode].forEach(function(p,i){
+      var b=document.createElement("button");
+      b.type="button"; b.className="chip"; b.setAttribute("aria-pressed", i===0?"true":"false");
+      b.innerHTML=p.name+"<small>"+p.sub+"</small>";
+      b.addEventListener("click",function(){
+        box.querySelectorAll(".chip").forEach(function(c){ c.setAttribute("aria-pressed","false"); });
+        b.setAttribute("aria-pressed","true");
+        $("inW").value=p.w; $("inH").value=p.h; $("inMin").value=p.min; $("inMax").value=p.max;
+        applyAspect(true);
+      });
+      box.appendChild(b);
+    });
+  }
+  function clearPresetSelection(){
+    $("presets").querySelectorAll(".chip").forEach(function(c){ c.setAttribute("aria-pressed","false"); });
+  }
+  function applyAspect(resetPos){
+    var inp=readInputs();
+    aspect=inp.w/inp.h;
+    if(resetPos){ offX=0; offY=0; }
+    computeFrame(); renderPreview(); scheduleGenerate();
+    updateFormSpecText();
+  }
+  function updateFormSpecText(){
+    if(img) return;
+    var inp=readInputs();
+    var rangeText = inp.max>0 ? ("limit "+inp.min+"–"+inp.max+" KB") : ("kam se kam "+inp.min+" KB");
+    $("specForm").innerHTML="<b>"+inp.w+" × "+inp.h+" px</b> &nbsp;•&nbsp; "+rangeText;
+  }
+  ["inW","inH"].forEach(function(id){
+    $(id).addEventListener("change",function(){ clearPresetSelection(); applyAspect(true); });
+  });
+  ["inMin","inMax"].forEach(function(id){
+    $(id).addEventListener("input",function(){ clearPresetSelection(); updateFormSpecText(); scheduleGenerate(); });
+  });
+
+  /* ---------- mode ---------- */
+  function setMode(m){
+    mode=m;
+    $("modePhoto").setAttribute("aria-pressed",String(m==="photo"));
+    $("modeSign").setAttribute("aria-pressed",String(m==="sign"));
+    var p=PRESETS[m][0];
+    $("inW").value=p.w; $("inH").value=p.h; $("inMin").value=p.min; $("inMax").value=p.max;
+    renderPresets();
+    var isPhoto=m==="photo";
+    $("outSingle").style.display=isPhoto?"":"none";
+    $("outSheet").style.display=isPhoto?"":"none";
+    $("sheetNote").style.display=isPhoto?"":"none";
+    $("formTitle").textContent=isPhoto?"Form ke liye JPG":"Signature — form ke liye JPG";
+    $("outForm").classList.toggle("wide",!isPhoto);
+    $("emptyTitle").textContent=isPhoto?"Apni photo chuno":"Signature ki photo chuno";
+    $("emptyText").textContent=isPhoto
+      ?"Seedhi, saaf photo best rahegi — safed ya halke background wali. JPG ya PNG."
+      :"Safed kagaz par kiye signature ki seedhi photo lo — parchhai na pade. JPG ya PNG.";
+    $("uploadBtnText").textContent=isPhoto?"Photo chuno":"Signature chuno";
+    $("guideOval").hidden=!isPhoto;
+    $("guideEye").hidden=!isPhoto;
+    $("guideBase").hidden=isPhoto;
+    $("guideLabel").textContent=isPhoto?"Chehra is ghare me rakho":"Signature frame me rakho";
+    aspect=p.w/p.h; offX=0; offY=0; zoom=1; rotation=0;
+    $("zoom").value=100; $("zoomVal").textContent="100%";
+    computeFrame(); renderPreview();
+    if(img) generate(); else updateFormSpecText();
+  }
+  $("modePhoto").addEventListener("click",function(){ if(mode!=="photo") setMode("photo"); });
+  $("modeSign").addEventListener("click",function(){ if(mode!=="sign") setMode("sign"); });
+
+  computeFrame();
+  renderPresets();
+  updateFormSpecText();
+})();
+</script>
+</body>
+</html>
